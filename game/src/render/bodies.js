@@ -442,6 +442,8 @@ export function drawBodies(ctx, state, camera, time, tags = true) {
 
   for (const body of bodies) {
     if (!tags || body.kind === 'station' || !inView(camera, body.x, body.y, body.r)) continue;
+    // A site mid-scan wears the scan's own readout instead of its tag.
+    if (body.id === state.scan.id && state.scan.progress > 0) continue;
     const p = toScreen(camera, body.x, body.y);
     const locked = body.id === state.target;
     if (locked) drawBrackets(ctx, p, body.kind === 'nebula' ? 26 : body.r * zoom, time);

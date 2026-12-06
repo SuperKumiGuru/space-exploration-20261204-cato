@@ -40,6 +40,22 @@ function nearest(state, kinds, within = Infinity) {
 }
 
 const SURVEY_KINDS = ['planet', 'star', 'derelict', 'wormhole', 'field'];
+const SHOWPIECES = ['verdant', 'gas', 'ocean'];
+
+/** The nearest unscanned living world, gas giant or ocean: the kind of place a surveyor flies for. */
+function showpiece(state) {
+  let best = null;
+  let bestDistance = 2000;
+  for (const body of state.galaxy.bodies) {
+    if (body.scanned || !SHOWPIECES.includes(body.type)) continue;
+    const distance = Math.hypot(body.x - state.ship.x, body.y - state.ship.y);
+    if (distance < bestDistance) {
+      best = body;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
 
 /** Scan `count` sites, always the nearest one next, as a careful surveyor would. */
 function survey(world, count) {
@@ -75,7 +91,7 @@ export function stageShot(name, world) {
   }
   // survey: a run of scans, then the frame mid-scan of the next site while the last card shows.
   survey(world, 9);
-  const next = nearest(state, ['planet'], 900) ?? nearest(state, SURVEY_KINDS);
+  const next = showpiece(state) ?? nearest(state, SURVEY_KINDS);
   if (next) visit(world, next, 0.6);
   return SCREEN_PLAY;
 }

@@ -17,7 +17,7 @@ export const SCREEN_CHART = 'chart';
 export const SCREEN_OVER = 'over';
 
 const MINIMAP = { w: 210, h: 122 };
-const TITLE_ZOOM = 0.36;
+const TITLE_ZOOM = 0.6;
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -38,15 +38,32 @@ export function createRenderer(canvas) {
     sizeCamera(camera, width, height);
   }
 
+  /**
+   * The title's shot: Tolla with the Moth in her cradle and the nearest star system beyond, both
+   * pulled back into the right of the view so the words on the left stay clear.
+   */
+  function frameTitle(state) {
+    const { ship } = state;
+    let star = null;
+    for (const body of state.galaxy.bodies) {
+      if (body.kind !== 'star') continue;
+      if (!star || Math.hypot(body.x - ship.x, body.y - ship.y) < Math.hypot(star.x - ship.x, star.y - ship.y)) star = body;
+    }
+    const w = camera.viewWidth;
+    const span = star ? Math.hypot(star.x - ship.x, star.y - ship.y) + 500 : 800;
+    camera.zoom = Math.min(TITLE_ZOOM, (w * 0.5) / span, (camera.viewHeight * 0.9) / span);
+    const fx = star ? (ship.x + star.x) / 2 : ship.x;
+    const fy = star ? (ship.y + star.y) / 2 : ship.y;
+    camera.x = fx - (w * 0.22) / camera.zoom;
+    camera.y = fy;
+  }
+
   /** Draw one frame of `state` under `screen`; `ui` holds best, muted, hints and the frame's dt. */
   function draw(state, screen, ui) {
     resize();
     const flightZoom = camera.zoom;
     if (screen === SCREEN_TITLE) {
-      // The title pulls back and frames Tolla right of the words, with the near Reach beyond it.
-      camera.zoom = TITLE_ZOOM;
-      camera.x = state.ship.x - (camera.viewWidth * 0.2) / TITLE_ZOOM;
-      camera.y = state.ship.y + 40;
+      frameTitle(state);
       snapNext = true;
     } else {
       followShip(camera, state.ship, ui.dt, snapNext);
