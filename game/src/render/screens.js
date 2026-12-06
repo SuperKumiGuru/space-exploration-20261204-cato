@@ -3,7 +3,7 @@
 import { SECTOR } from '../config.js';
 import { chartedShare } from '../fog.js';
 import { discoveryCount, KIND_COLOURS } from '../logbook.js';
-import { drawMinimap, FONT } from './hud.js';
+import { drawMinimap, FONT, pastNoReturn, routeCost } from './hud.js';
 
 function dim(ctx, w, h, alpha) {
   ctx.fillStyle = `rgba(4, 7, 16, ${alpha})`;
@@ -79,6 +79,56 @@ export function chartBox(w, h) {
   return { x: (w - cw) / 2, y: 40, w: cw, h: ch };
 }
 
+/** A labelled leg on the chart, from the skiff to a site, with what it costs in days and fuel. */
+function chartLeg(ctx, from, to, colour, label, dashed) {
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash(dashed ? [5, 4] : []);
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = `700 11px ${FONT}`;
+  ctx.textAlign = 'center';
+  const mx = (from.x + to.x) / 2;
+  const my = (from.y + to.y) / 2 - 6;
+  ctx.fillStyle = 'rgba(6, 10, 20, 0.8)';
+  const width = ctx.measureText(label).width + 10;
+  ctx.fillRect(mx - width / 2, my - 11, width, 15);
+  ctx.fillStyle = colour;
+  ctx.fillText(label, mx, my);
+}
+
+/** Wormhole links, the leg to the locked target and the way home, so a route can be weighed. */
+function drawRoutes(ctx, state, box) {
+  const at = (body) => ({ x: box.x + (body.x / SECTOR.width) * box.w, y: box.y + (body.y / SECTOR.height) * box.h });
+  const { ship, galaxy } = state;
+  for (const body of galaxy.bodies) {
+    if (body.kind !== 'wormhole' || !body.scanned || body.twin < body.id) continue;
+    const twin = galaxy.bodies.find((other) => other.id === body.twin);
+    ctx.strokeStyle = 'rgba(98, 240, 230, 0.6)';
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(at(body).x, at(body).y);
+    ctx.lineTo(at(twin).x, at(twin).y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const home = routeCost(ship.x, ship.y, galaxy.relay.x, galaxy.relay.y);
+  if (!state.docked) {
+    chartLeg(ctx, at(ship), at(galaxy.relay), pastNoReturn(state) ? '#ff5d5d' : KIND_COLOURS.relay, `HOME ${home.days.toFixed(1)} d`, true);
+  }
+  const target = galaxy.bodies.find((body) => body.id === state.target);
+  if (target) {
+    const leg = routeCost(ship.x, ship.y, target.x, target.y);
+    const after = routeCost(target.x, target.y, galaxy.relay.x, galaxy.relay.y);
+    const spare = state.daysLeft - leg.days - after.days;
+    const colour = spare < 2 ? '#ff5d5d' : '#ffffff';
+    chartLeg(ctx, at(ship), at(target), colour, `${leg.days.toFixed(1)} d · ≈${Math.ceil(leg.fuel)} fuel · ${spare.toFixed(0)} d spare after home`, false);
+  }
+}
+
 export function drawChart(ctx, state, w, h) {
   dim(ctx, w, h, 0.8);
   const box = chartBox(w, h);
@@ -91,6 +141,7 @@ export function drawChart(ctx, state, w, h) {
   ctx.fillStyle = '#8fa6bf';
   ctx.fillText(`${Math.round(chartedShare(state.fog) * 100)}% charted · click a site to lock it · C to close`, box.x + box.w, 26);
   drawMinimap(ctx, state, box.x, box.y, box.w, box.h, true);
+  drawRoutes(ctx, state, box);
   const legend = [['Star', '#ffd27a'], ['Scanned', '#7ee08f'], ['Marked lead', KIND_COLOURS.shard], ['Unscanned', '#7d8ea8']];
   ctx.textAlign = 'left';
   legend.forEach(([label, colour], index) => {

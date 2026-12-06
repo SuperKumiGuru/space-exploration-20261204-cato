@@ -77,6 +77,8 @@ export function stageShot(name, world) {
     survey(world, 6);
     visit(world, state.galaxy.shards[0]);
     survey(world, 5);
+    // Plan the next leg: the shard the first one pointed to.
+    state.target = state.galaxy.shards[1].id;
     return SCREEN_CHART;
   }
   if (name === 'end') {

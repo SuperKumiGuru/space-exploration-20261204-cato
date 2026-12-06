@@ -42,6 +42,23 @@ function travelDays(distance) {
   return distance / CRUISE / MISSION.secondsPerDay;
 }
 
+/**
+ * What a leg costs at cruise: days on the clock, and the fuel to burn up to cruise and brake to a
+ * stop (a short hop never reaches cruise, so it costs less).
+ */
+export function routeCost(fromX, fromY, toX, toY) {
+  const distance = Math.hypot(toX - fromX, toY - fromY);
+  const topSpeed = Math.min(CRUISE, Math.sqrt(SHIP.thrust * distance));
+  const fuel = (topSpeed / SHIP.thrust) * SHIP.burnThrust + (topSpeed / SHIP.brake) * SHIP.burnBrake;
+  return { distance, days: travelDays(distance), fuel };
+}
+
+/** True when getting home to Tolla would leave less than two days to spare. */
+export function pastNoReturn(state) {
+  const home = routeCost(state.ship.x, state.ship.y, state.galaxy.relay.x, state.galaxy.relay.y);
+  return !state.docked && state.daysLeft < home.days + 2;
+}
+
 /** The side panel, drawn at the right of the canvas. */
 export function drawPanel(ctx, state, x0, height, flags) {
   const { ship } = state;
@@ -102,9 +119,9 @@ export function drawPanel(ctx, state, x0, height, flags) {
     ctx.closePath();
     ctx.fill();
   }
-  ctx.fillStyle = '#8fa6bf';
+  ctx.fillStyle = pastNoReturn(state) ? '#ff5d5d' : '#8fa6bf';
   ctx.textAlign = 'right';
-  ctx.fillText(`TOLLA ${travelDays(Math.hypot(ship.x - state.galaxy.relay.x, ship.y - state.galaxy.relay.y)).toFixed(1)} d`, x + inner, y + 10);
+  ctx.fillText(`HOME ${travelDays(Math.hypot(ship.x - state.galaxy.relay.x, ship.y - state.galaxy.relay.y)).toFixed(1)} d`, x + inner, y + 10);
   y += 22;
 
   // The target box: what is locked, how far, how long to get there, and whether it can be read.
@@ -124,7 +141,8 @@ export function drawPanel(ctx, state, x0, height, flags) {
     ctx.fillText(`${Math.round(distance)} u`, x + inner, y + 17);
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
-    ctx.fillText(`${known ? kindLabel(target) : 'Unknown'} · ETA ${travelDays(distance).toFixed(1)} d`, x + 2, y + 32);
+    const cost = routeCost(ship.x, ship.y, target.x, target.y);
+    ctx.fillText(fitText(ctx, `${known ? kindLabel(target) : 'Unknown'} · ETA ${cost.days.toFixed(1)} d · ≈${Math.ceil(cost.fuel)} fuel`, inner), x + 2, y + 32);
     let status = target.scanned ? `SCANNED · +${target.value} data` : inScanRange(ship, target) ? 'IN RANGE · hold SPACE to scan' : 'OUT OF SCAN RANGE';
     if (target.kind === 'lantern' && state.shards < 3) status = `DARK · ${3 - state.shards} shard(s) needed`;
     ctx.fillStyle = target.scanned ? '#7ee08f' : status.startsWith('IN') ? '#62f0e6' : '#ffb347';
@@ -334,7 +352,8 @@ export function drawReadout(ctx, state, camera, flags) {
   if (state.scooping) warnings.push(['SCOOPING FUEL', '#9fe6ff']);
   if (state.heat > 0) warnings.push(['HULL HEATING', '#ff5d5d']);
   if (ship.fuel < 25 && !state.docked) warnings.push(['FUEL LOW', '#ffb347']);
-  if (state.daysLeft < 8) warnings.push(['RELAY LEAVES SOON', '#c38bff']);
+  if (pastNoReturn(state)) warnings.push(['TURN BACK FOR TOLLA', '#ff5d5d']);
+  else if (state.daysLeft < 8) warnings.push(['RELAY LEAVES SOON', '#c38bff']);
   ctx.font = `800 12px ${FONT}`;
   warnings.forEach(([text, colour], index) => {
     if (Math.sin(state.time * 8) > -0.4 || index > 0) {
